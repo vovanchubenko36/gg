@@ -1,0 +1,2307 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes">
+    <title>Генератор Торговых Сигналов</title>
+    
+    <!--
+    ═══════════════════════════════════════════════════════════════════════════════
+    ГЕНЕРАТОР ТОРГОВЫХ СИГНАЛОВ FOREX - TELEGRAM WEB APP
+    ═══════════════════════════════════════════════════════════════════════════════
+    
+    📋 РАЗВЕРТЫВАНИЕ:
+    1. Загрузите файл в GitHub репозиторий
+    2. Включите GitHub Pages (Settings → Pages → Source: main)
+    3. Привяжите к Telegram боту
+    
+    🔑 НАСТРОЙКА CAPITAL.COM API:
+    
+    ШАГ 1: Создайте аккаунт на Capital.com
+    - Перейдите на https://capital.com/trading/signup
+    - Можно использовать демо-аккаунт для тестирования
+    
+    ШАГ 2: Включите двухфакторную аутентификацию (2FA)
+    - Настройки → Безопасность → Включить 2FA
+    - Это обязательно для генерации API ключа
+    
+    ШАГ 3: Сгенерируйте API ключ
+    - Настройки → API integrations → Generate new key
+    - Введите название ключа и 2FA код
+    - Скопируйте полученный ключ
+    
+    ШАГ 4: Настройте конфигурацию ниже (строка ~150):
+        CAPITAL_API_KEY: "ваш_api_ключ_здесь"
+        CAPITAL_IDENTIFIER: "ваш_email_или_логин"
+        CAPITAL_PASSWORD: "ваш_пароль"
+        USE_DEMO: true  // true для демо, false для реального счета
+    
+    ⚠️ БЕЗОПАСНОСТЬ: Не храните реальные ключи в публичном коде!
+    Для продакшена используйте серверный прокси.
+    
+    🎮 ДЕМО РЕЖИМ: Установите DEMO_MODE: true для работы без API.
+    
+    ═══════════════════════════════════════════════════════════════════════════════
+    -->
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        :root {
+            --neon-cyan: #00f3ff;
+            --neon-pink: #ff00ff;
+            --neon-green: #39ff14;
+            --neon-orange: #ff6600;
+            --neon-yellow: #ffff00;
+            --neon-purple: #b026ff;
+            --dark-bg: #0a0a0f;
+            --dark-card: #151520;
+            --dark-border: #2a2a3e;
+            --text-primary: #ffffff;
+            --text-secondary: #a0a0b0;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, var(--dark-bg) 0%, #1a1a2e 100%);
+            color: var(--text-primary);
+            min-height: 100vh;
+            padding: 0;
+            overflow-x: hidden;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 16px;
+        }
+        
+        .header {
+            text-align: center;
+            padding: 24px 0;
+            border-bottom: 2px solid var(--dark-border);
+            margin-bottom: 24px;
+            position: relative;
+            background: linear-gradient(180deg, rgba(0,243,255,0.05) 0%, transparent 100%);
+            border-radius: 12px;
+        }
+        
+        .header h1 {
+            font-size: 26px;
+            font-weight: 700;
+            background: linear-gradient(90deg, var(--neon-cyan), var(--neon-green), var(--neon-purple));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 12px;
+            animation: glow 3s ease-in-out infinite alternate;
+        }
+        
+        @keyframes glow {
+            from { filter: drop-shadow(0 0 8px var(--neon-cyan)); }
+            to { filter: drop-shadow(0 0 20px var(--neon-green)); }
+        }
+        
+        .status-bar {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 20px;
+            font-size: 13px;
+            color: var(--text-secondary);
+            margin-top: 16px;
+        }
+        
+        .status-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 16px;
+            background: rgba(0,0,0,0.3);
+            border-radius: 20px;
+            border: 1px solid var(--dark-border);
+        }
+        
+        .status-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: var(--neon-green);
+            animation: pulse 2s ease-in-out infinite;
+            box-shadow: 0 0 10px var(--neon-green);
+        }
+        
+        .status-dot.error {
+            background: var(--neon-orange);
+            box-shadow: 0 0 10px var(--neon-orange);
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.6; transform: scale(0.9); }
+        }
+        
+        .controls {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+            gap: 12px;
+            margin-bottom: 24px;
+        }
+        
+        .btn {
+            padding: 16px 24px;
+            border: 2px solid var(--neon-cyan);
+            background: linear-gradient(135deg, rgba(0, 243, 255, 0.1), rgba(0, 243, 255, 0.05));
+            color: var(--neon-cyan);
+            border-radius: 12px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .btn::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 0;
+            height: 0;
+            border-radius: 50%;
+            background: rgba(0, 243, 255, 0.3);
+            transform: translate(-50%, -50%);
+            transition: width 0.6s, height 0.6s;
+        }
+        
+        .btn:hover::before {
+            width: 300px;
+            height: 300px;
+        }
+        
+        .btn:hover {
+            background: rgba(0, 243, 255, 0.2);
+            box-shadow: 0 0 30px rgba(0, 243, 255, 0.5);
+            transform: translateY(-3px);
+        }
+        
+        .btn:active {
+            transform: translateY(-1px);
+        }
+        
+        .btn.active {
+            background: linear-gradient(135deg, var(--neon-cyan), rgba(0, 243, 255, 0.8));
+            color: var(--dark-bg);
+            box-shadow: 0 0 40px rgba(0, 243, 255, 0.8);
+        }
+        
+        .btn.danger {
+            border-color: var(--neon-orange);
+            color: var(--neon-orange);
+            background: linear-gradient(135deg, rgba(255, 102, 0, 0.1), rgba(255, 102, 0, 0.05));
+        }
+        
+        .btn.danger:hover {
+            background: rgba(255, 102, 0, 0.2);
+            box-shadow: 0 0 30px rgba(255, 102, 0, 0.5);
+        }
+        
+        .btn.success {
+            border-color: var(--neon-green);
+            color: var(--neon-green);
+            background: linear-gradient(135deg, rgba(57, 255, 20, 0.1), rgba(57, 255, 20, 0.05));
+        }
+        
+        .asset-selector {
+            margin-bottom: 24px;
+        }
+        
+        .asset-selector select {
+            width: 100%;
+            padding: 16px;
+            background: var(--dark-card);
+            border: 2px solid var(--dark-border);
+            border-radius: 12px;
+            color: var(--text-primary);
+            font-size: 16px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .asset-selector select:focus {
+            outline: none;
+            border-color: var(--neon-cyan);
+            box-shadow: 0 0 20px rgba(0, 243, 255, 0.3);
+        }
+        
+        .card {
+            background: linear-gradient(135deg, var(--dark-card), rgba(21, 21, 32, 0.8));
+            border: 2px solid var(--dark-border);
+            border-radius: 16px;
+            padding: 24px;
+            margin-bottom: 24px;
+            transition: all 0.3s ease;
+            backdrop-filter: blur(10px);
+        }
+        
+        .card:hover {
+            border-color: rgba(0, 243, 255, 0.5);
+            box-shadow: 0 8px 32px rgba(0, 243, 255, 0.15);
+            transform: translateY(-2px);
+        }
+        
+        .card-title {
+            font-size: 20px;
+            font-weight: 600;
+            margin-bottom: 20px;
+            color: var(--neon-cyan);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .signal-display {
+            min-height: 250px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+        }
+        
+        .signal-badge {
+            display: inline-block;
+            padding: 24px 48px;
+            border-radius: 60px;
+            font-size: 32px;
+            font-weight: 700;
+            margin-bottom: 20px;
+            animation: signalPulse 2s ease-in-out infinite;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+        
+        .signal-badge.long {
+            background: linear-gradient(135deg, var(--neon-green), #00ff88);
+            color: var(--dark-bg);
+            box-shadow: 0 0 60px rgba(57, 255, 20, 0.8);
+        }
+        
+        .signal-badge.short {
+            background: linear-gradient(135deg, var(--neon-orange), #ff3366);
+            color: var(--dark-bg);
+            box-shadow: 0 0 60px rgba(255, 102, 0, 0.8);
+        }
+        
+        @keyframes signalPulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.08); }
+        }
+        
+        .signal-message {
+            font-size: 17px;
+            line-height: 1.7;
+            color: var(--text-secondary);
+            margin-bottom: 16px;
+        }
+        
+        .entry-timing-box {
+            background: linear-gradient(135deg, rgba(255, 255, 0, 0.15), rgba(255, 255, 0, 0.05));
+            border: 2px solid var(--neon-yellow);
+            border-radius: 16px;
+            padding: 20px;
+            margin: 24px 0;
+            text-align: center;
+            box-shadow: 0 0 30px rgba(255, 255, 0, 0.2);
+        }
+        
+        .entry-timing-box .timing-label {
+            font-size: 13px;
+            color: var(--neon-yellow);
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            margin-bottom: 10px;
+        }
+        
+        .entry-timing-box .timing-value {
+            font-size: 22px;
+            font-weight: 700;
+            color: var(--neon-yellow);
+            text-transform: uppercase;
+            margin-bottom: 12px;
+        }
+        
+        .entry-timing-box .timing-explanation {
+            font-size: 14px;
+            color: var(--text-secondary);
+            line-height: 1.6;
+        }
+        
+        .signal-details {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+            margin-top: 24px;
+            text-align: left;
+        }
+        
+        .detail-item {
+            background: rgba(0, 243, 255, 0.08);
+            padding: 16px;
+            border-radius: 12px;
+            border-left: 4px solid var(--neon-cyan);
+            transition: all 0.3s ease;
+        }
+        
+        .detail-item:hover {
+            background: rgba(0, 243, 255, 0.15);
+            transform: translateX(4px);
+        }
+        
+        .detail-label {
+            font-size: 12px;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            margin-bottom: 6px;
+        }
+        
+        .detail-value {
+            font-size: 18px;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+        
+        .countdown {
+            font-size: 42px;
+            font-weight: 700;
+            color: var(--neon-pink);
+            margin: 20px 0;
+            font-variant-numeric: tabular-nums;
+            text-shadow: 0 0 20px rgba(255, 0, 255, 0.5);
+        }
+        
+        .countdown-label {
+            font-size: 13px;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 1.2px;
+        }
+        
+        .json-output {
+            background: #000;
+            border: 1px solid var(--dark-border);
+            border-radius: 12px;
+            padding: 20px;
+            margin-top: 20px;
+            overflow-x: auto;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            color: var(--neon-green);
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        
+        .chart-container {
+            height: 500px;
+            background: var(--dark-card);
+            border-radius: 12px;
+            margin-bottom: 24px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        /* Добавлен стиль для панели текущей цены над графиком */
+        .current-price-panel {
+            position: absolute;
+            top: 16px;
+            left: 16px;
+            z-index: 10;
+            background: linear-gradient(135deg, rgba(0, 243, 255, 0.2), rgba(0, 243, 255, 0.1));
+            border: 2px solid var(--neon-cyan);
+            border-radius: 12px;
+            padding: 12px 24px;
+            backdrop-filter: blur(10px);
+            box-shadow: 0 0 30px rgba(0, 243, 255, 0.3);
+        }
+        
+        .current-price-label {
+            font-size: 11px;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 4px;
+        }
+        
+        .current-price-value {
+            font-size: 24px;
+            font-weight: 700;
+            color: var(--neon-cyan);
+            font-variant-numeric: tabular-nums;
+            text-shadow: 0 0 10px rgba(0, 243, 255, 0.5);
+        }
+        
+        .price-change {
+            font-size: 13px;
+            font-weight: 600;
+            margin-top: 4px;
+        }
+        
+        .price-change.positive {
+            color: var(--neon-green);
+        }
+        
+        .price-change.negative {
+            color: var(--neon-orange);
+        }
+        
+        /* Добавлен стиль для статуса мониторинга сигнала */
+        .signal-monitor-status {
+            background: linear-gradient(135deg, rgba(255, 0, 255, 0.15), rgba(255, 0, 255, 0.05));
+            border: 2px solid var(--neon-pink);
+            border-radius: 16px;
+            padding: 20px;
+            margin: 24px 0;
+            text-align: center;
+        }
+        
+        .monitor-label {
+            font-size: 13px;
+            color: var(--neon-pink);
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            margin-bottom: 10px;
+        }
+        
+        .monitor-progress {
+            font-size: 18px;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: 12px;
+        }
+        
+        .monitor-result {
+            font-size: 28px;
+            font-weight: 700;
+            margin: 16px 0;
+            padding: 16px;
+            border-radius: 12px;
+        }
+        
+        .monitor-result.win {
+            background: linear-gradient(135deg, var(--neon-green), #00ff88);
+            color: var(--dark-bg);
+            box-shadow: 0 0 40px rgba(57, 255, 20, 0.6);
+        }
+        
+        .monitor-result.loss {
+            background: linear-gradient(135deg, var(--neon-orange), #ff3366);
+            color: var(--dark-bg);
+            box-shadow: 0 0 40px rgba(255, 102, 0, 0.6);
+        }
+        
+        /* Улучшен стиль истории с результатами */
+        .history-result {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 600;
+            margin-left: 8px;
+        }
+        
+        .history-result.win {
+            background: var(--neon-green);
+            color: var(--dark-bg);
+        }
+        
+        .history-result.loss {
+            background: var(--neon-orange);
+            color: var(--dark-bg);
+        }
+        
+        .history-result.pending {
+            background: var(--neon-yellow);
+            color: var(--dark-bg);
+        }
+        
+        .chart-controls {
+            position: absolute;
+            top: 16px;
+            right: 16px;
+            z-index: 10;
+            display: flex;
+            gap: 8px;
+        }
+        
+        .chart-btn {
+            padding: 8px 16px;
+            background: rgba(0, 0, 0, 0.7);
+            border: 1px solid var(--dark-border);
+            border-radius: 8px;
+            color: var(--text-primary);
+            font-size: 12px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .chart-btn:hover {
+            background: rgba(0, 243, 255, 0.2);
+            border-color: var(--neon-cyan);
+        }
+        
+        .history-list {
+            max-height: 500px;
+            overflow-y: auto;
+        }
+        
+        .history-item {
+            background: linear-gradient(135deg, rgba(0, 243, 255, 0.08), rgba(0, 243, 255, 0.03));
+            border-left: 4px solid var(--neon-cyan);
+            padding: 16px;
+            margin-bottom: 12px;
+            border-radius: 8px;
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+        
+        .history-item:hover {
+            background: rgba(0, 243, 255, 0.15);
+            transform: translateX(6px);
+            box-shadow: 0 4px 20px rgba(0, 243, 255, 0.2);
+        }
+        
+        .history-item.long {
+            border-left-color: var(--neon-green);
+        }
+        
+        .history-item.short {
+            border-left-color: var(--neon-orange);
+        }
+        
+        .history-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        
+        .history-asset {
+            font-weight: 600;
+            font-size: 16px;
+        }
+        
+        .history-direction {
+            padding: 6px 16px;
+            border-radius: 16px;
+            font-size: 13px;
+            font-weight: 600;
+        }
+        
+        .history-direction.long {
+            background: var(--neon-green);
+            color: var(--dark-bg);
+        }
+        
+        .history-direction.short {
+            background: var(--neon-orange);
+            color: var(--dark-bg);
+        }
+        
+        .history-meta {
+            font-size: 13px;
+            color: var(--text-secondary);
+            display: flex;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        
+        .alert {
+            padding: 18px;
+            border-radius: 12px;
+            margin-bottom: 24px;
+            border-left: 4px solid;
+            animation: slideIn 0.4s ease;
+            backdrop-filter: blur(10px);
+        }
+        
+        @keyframes slideIn {
+            from { transform: translateX(-30px); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        
+        .alert.info {
+            background: rgba(0, 243, 255, 0.15);
+            border-color: var(--neon-cyan);
+            color: var(--neon-cyan);
+        }
+        
+        .alert.warning {
+            background: rgba(255, 102, 0, 0.15);
+            border-color: var(--neon-orange);
+            color: var(--neon-orange);
+        }
+        
+        .alert.error {
+            background: rgba(255, 0, 0, 0.15);
+            border-color: #ff0000;
+            color: #ff6666;
+        }
+        
+        .indicators-panel {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+            gap: 16px;
+            margin-top: 20px;
+        }
+        
+        .indicator-item {
+            background: rgba(0, 0, 0, 0.4);
+            padding: 16px;
+            border-radius: 12px;
+            border: 1px solid var(--dark-border);
+            transition: all 0.3s ease;
+        }
+        
+        .indicator-item:hover {
+            border-color: var(--neon-cyan);
+            background: rgba(0, 243, 255, 0.08);
+            transform: translateY(-2px);
+        }
+        
+        .indicator-name {
+            font-size: 12px;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            margin-bottom: 8px;
+        }
+        
+        .indicator-value {
+            font-size: 16px;
+            font-weight: 600;
+            color: var(--text-primary);
+            font-variant-numeric: tabular-nums;
+        }
+        
+        .loading {
+            display: inline-block;
+            width: 24px;
+            height: 24px;
+            border: 3px solid rgba(0, 243, 255, 0.3);
+            border-top-color: var(--neon-cyan);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        
+        .hidden {
+            display: none !important;
+        }
+        
+        /* Мобильная оптимизация */
+        @media (max-width: 768px) {
+            .container {
+                padding: 12px;
+            }
+            
+            .header h1 {
+                font-size: 20px;
+            }
+            
+            .controls {
+                grid-template-columns: repeat(2, 1fr);
+            }
+            
+            .btn {
+                padding: 14px 18px;
+                font-size: 13px;
+            }
+            
+            .signal-badge {
+                font-size: 24px;
+                padding: 18px 36px;
+            }
+            
+            .countdown {
+                font-size: 32px;
+            }
+            
+            .chart-container {
+                height: 350px;
+            }
+            
+            .signal-details {
+                grid-template-columns: 1fr;
+            }
+            
+            .entry-timing-box .timing-value {
+                font-size: 18px;
+            }
+        }
+        
+        /* Стилизация скроллбара */
+        ::-webkit-scrollbar {
+            width: 10px;
+            height: 10px;
+        }
+        
+        ::-webkit-scrollbar-track {
+            background: var(--dark-bg);
+            border-radius: 5px;
+        }
+        
+        ::-webkit-scrollbar-thumb {
+            background: var(--dark-border);
+            border-radius: 5px;
+            transition: background 0.3s ease;
+        }
+        
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--neon-cyan);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header class="header">
+            <h1>⚡ ГЕНЕРАТОР ТОРГОВЫХ СИГНАЛОВ FOREX</h1>
+            <div class="status-bar">
+                <div class="status-item">
+                    <span class="status-dot" id="connectionStatus"></span>
+                    <span id="connectionText">Подключение...</span>
+                </div>
+                <div class="status-item">
+                    <span>🕐</span>
+                    <span id="currentTime">--:--:--</span>
+                </div>
+                <div class="status-item">
+                    <span id="modeIndicator">Реальный режим</span>
+                </div>
+            </div>
+        </header>
+        
+        <div id="alertContainer"></div>
+        
+        <div class="asset-selector">
+            <select id="assetSelect" aria-label="Выберите валютную пару">
+                <!-- Заполняется JavaScript -->
+            </select>
+        </div>
+        
+        <div class="controls">
+            <button class="btn" id="getSignalBtn" aria-label="Получить сигнал">
+                📊 Получить сигнал
+            </button>
+            <button class="btn" id="autoUpdateBtn" aria-label="Авто-режим">
+                🔄 Авто-режим
+            </button>
+            <button class="btn danger hidden" id="pauseBtn" aria-label="Пауза">
+                ⏸️ Пауза
+            </button>
+            <button class="btn success" id="copySignalBtn" aria-label="Копировать">
+                📋 Копировать
+            </button>
+            <button class="btn" id="showHistoryBtn" aria-label="История">
+                📜 История
+            </button>
+            <button class="btn" id="demoModeBtn" aria-label="Демо режим">
+                🎮 Демо режим
+            </button>
+        </div>
+        
+        <div class="card">
+            <div class="card-title">📈 Интерактивный график цены</div>
+            <div class="chart-container" id="chartContainer">
+                <!-- Добавлена панель текущей цены -->
+                <div class="current-price-panel" id="currentPricePanel">
+                    <div class="current-price-label">💰 ТЕКУЩАЯ ЦЕНА</div>
+                    <div class="current-price-value" id="currentPriceValue">--</div>
+                    <div class="price-change" id="priceChange">--</div>
+                </div>
+                <div class="chart-controls">
+                    <button class="chart-btn" id="zoomInBtn">🔍 +</button>
+                    <button class="chart-btn" id="zoomOutBtn">🔍 -</button>
+                    <button class="chart-btn" id="resetZoomBtn">↺ Сброс</button>
+                </div>
+                <canvas id="priceChart"></canvas>
+            </div>
+        </div>
+        
+        <div class="card">
+            <div class="card-title">🎯 Текущий сигнал</div>
+            <div class="signal-display" id="signalDisplay">
+                <p class="signal-message">Нажмите "Получить сигнал" или включите "Авто-режим"</p>
+            </div>
+        </div>
+        
+        <div class="card">
+            <div class="card-title">📊 Технические индикаторы</div>
+            <div class="indicators-panel" id="indicatorsPanel">
+                <!-- Заполняется JavaScript -->
+            </div>
+        </div>
+        
+        <div class="card hidden" id="historyCard">
+            <div class="card-title">📜 История сигналов</div>
+            <div class="history-list" id="historyList">
+                <!-- Заполняется JavaScript -->
+            </div>
+        </div>
+    </div>
+    
+    <!-- Lightweight Charts для интерактивного графика -->
+    <script src="https://unpkg.com/lightweight-charts@4.1.1/dist/lightweight-charts.standalone.production.js"></script>
+    
+    <script>
+        // ═══════════════════════════════════════════════════════════════════════════
+        // КОНФИГУРАЦИЯ
+        // ═══════════════════════════════════════════════════════════════════════════
+        
+        const CONFIG = {
+            CAPITAL_API_KEY: "bkCriM2bT7YfApag",
+            CAPITAL_IDENTIFIER: "vovanchubenko37@gmail.com",
+            CAPITAL_PASSWORD: "Vovan_130772",
+            USE_DEMO: false, // true = демо счет, false = реальный счет
+            
+            // Базовые URL
+            API_BASE_URL: "https://demo-api-capital.backend-capital.com", // Демо
+            API_BASE_URL_LIVE: "https://api-capital.backend-capital.com", // Реальный
+            
+            ASSETS: [
+                { name: "EUR/USD", epic: "EURUSD" },
+                { name: "GBP/USD", epic: "GBPUSD" },
+                { name: "USD/JPY", epic: "USDJPY" },
+                { name: "AUD/USD", epic: "AUDUSD" },
+                { name: "USD/CAD", epic: "USDCAD" }
+            ],
+            
+            // Конфигурация таймфрейма
+            TIMEFRAME: "MINUTE",
+            UPDATE_INTERVAL: 1000, // 1 секунда
+            
+            // Часовой пояс
+            TIMEZONE: "Europe/Kiev",
+            
+            // Параметры индикаторов
+            INDICATORS: {
+                EMA_FAST: 9,
+                EMA_SLOW: 21,
+                RSI_PERIOD: 14,
+                MACD: { fast: 12, slow: 26, signal: 9 },
+                BOLLINGER: { period: 20, stdDev: 2 },
+                ATR_PERIOD: 14
+            },
+            
+            // Конфигурация сигналов
+            MIN_CONFIRMATIONS: 3,
+            SIGNAL_DURATION: 1,
+            
+            // Демо режим
+            DEMO_MODE: false,
+            
+            // График
+            MAX_CANDLES: 100
+        };
+        
+        // ═══════════════════════════════════════════════════════════════════════════
+        // УПРАВЛЕНИЕ СОСТОЯНИЕМ
+        // ═══════════════════════════════════════════════════════════════════════════
+        
+        const STATE = {
+            currentAsset: CONFIG.ASSETS[0],
+            isAutoUpdate: false,
+            isPaused: false,
+            currentSignal: null,
+            signalHistory: [],
+            priceData: [],
+            indicators: {},
+            lastUpdate: null,
+            updateInterval: null,
+            countdownInterval: null,
+            chart: null,
+            candleSeries: null,
+            demoMode: CONFIG.DEMO_MODE,
+            demoPrice: 1.1000,
+            sessionToken: null,
+            cst: null,
+            xSecurityToken: null,
+            currentPrice: null // Добавлено для хранения текущей цены
+        };
+        
+        // ═══════════════════════════════════════════════════════════════════════════
+        // МОНИТОРИНГ СИГНАЛОВ
+        // ═══════════════════════════════════════════════════════════════════════════
+        
+        class SignalMonitor {
+            constructor() {
+                this.activeSignal = null;
+                this.entryPrice = null;
+                this.entryTime = null;
+                this.exitPrice = null;
+                this.exitTime = null;
+                this.result = null; // 'win', 'loss', 'pending'
+                this.monitorInterval = null;
+            }
+            
+            startMonitoring(signal, entryPrice) {
+                this.activeSignal = signal;
+                this.entryPrice = entryPrice;
+                this.entryTime = Date.now();
+                this.result = 'pending';
+                
+                console.log('[v0] 🎯 Начат мониторинг сигнала:', {
+                    direction: signal.direction,
+                    entryPrice: entryPrice,
+                    asset: signal.asset
+                });
+                
+                // Мониторим каждую секунду
+                this.monitorInterval = setInterval(() => {
+                    this.checkProgress();
+                }, 1000);
+                
+                // Автоматически завершаем через 60 секунд (1 минута)
+                setTimeout(() => {
+                    this.finishMonitoring();
+                }, 60000);
+                
+                this.updateMonitorDisplay();
+            }
+            
+            checkProgress() {
+                if (!this.activeSignal || !STATE.currentPrice) return;
+                
+                const elapsed = Math.floor((Date.now() - this.entryTime) / 1000);
+                const remaining = 60 - elapsed;
+                
+                this.updateMonitorDisplay(remaining);
+            }
+            
+            finishMonitoring() {
+                if (!this.activeSignal || !STATE.currentPrice) return;
+                
+                this.exitPrice = STATE.currentPrice;
+                this.exitTime = Date.now();
+                
+                // Определяем результат
+                const priceDiff = this.exitPrice - this.entryPrice;
+                
+                if (this.activeSignal.direction === 'LONG') {
+                    this.result = priceDiff > 0 ? 'win' : 'loss';
+                } else {
+                    this.result = priceDiff < 0 ? 'win' : 'loss';
+                }
+                
+                const pips = Math.abs(priceDiff * 10000).toFixed(1);
+                
+                console.log('[v0] ✅ Мониторинг завершен:', {
+                    result: this.result,
+                    entryPrice: this.entryPrice,
+                    exitPrice: this.exitPrice,
+                    pips: pips
+                });
+                
+                // Обновляем историю с результатом
+                if (STATE.signalHistory.length > 0) {
+                    STATE.signalHistory[0].result = this.result;
+                    STATE.signalHistory[0].entryPrice = this.entryPrice;
+                    STATE.signalHistory[0].exitPrice = this.exitPrice;
+                    STATE.signalHistory[0].pips = pips;
+                }
+                
+                this.showResult();
+                
+                if (this.monitorInterval) {
+                    clearInterval(this.monitorInterval);
+                    this.monitorInterval = null;
+                }
+                
+                // Очищаем через 5 секунд
+                setTimeout(() => {
+                    this.reset();
+                }, 5000);
+            }
+            
+            updateMonitorDisplay(remaining = null) {
+                const signalDisplay = document.getElementById('signalDisplay');
+                const existingMonitor = document.querySelector('.signal-monitor-status');
+                
+                if (!existingMonitor && this.activeSignal) {
+                    const monitorHtml = `
+                        <div class="signal-monitor-status" id="signalMonitorStatus">
+                            <div class="monitor-label">📊 МОНИТОРИНГ СИГНАЛА</div>
+                            <div class="monitor-progress" id="monitorProgress">
+                                Отслеживание сделки...
+                            </div>
+                            <div style="font-size: 14px; color: var(--text-secondary); margin-top: 8px;">
+                                Вход: <strong>${this.entryPrice.toFixed(5)}</strong> • 
+                                Текущая: <strong id="monitorCurrentPrice">${STATE.currentPrice.toFixed(5)}</strong>
+                            </div>
+                        </div>
+                    `;
+                    
+                    const tempDiv = document.createElement('div');
+                    tempDiv.innerHTML = monitorHtml;
+                    signalDisplay.appendChild(tempDiv.firstElementChild);
+                }
+                
+                if (remaining !== null) {
+                    const progressEl = document.getElementById('monitorProgress');
+                    const currentPriceEl = document.getElementById('monitorCurrentPrice');
+                    
+                    if (progressEl) {
+                        progressEl.textContent = `Осталось ${remaining}с до закрытия сделки`;
+                    }
+                    
+                    if (currentPriceEl && STATE.currentPrice) {
+                        currentPriceEl.textContent = STATE.currentPrice.toFixed(5);
+                    }
+                }
+            }
+            
+            showResult() {
+                const monitorStatus = document.getElementById('signalMonitorStatus');
+                if (!monitorStatus) return;
+                
+                const resultText = this.result === 'win' ? '✅ ВЫИГРЫШ' : '❌ ПРОИГРЫШ';
+                const pips = Math.abs((this.exitPrice - this.entryPrice) * 10000).toFixed(1);
+                
+                monitorStatus.innerHTML = `
+                    <div class="monitor-label">📊 РЕЗУЛЬТАТ СИГНАЛА</div>
+                    <div class="monitor-result ${this.result}">
+                        ${resultText}
+                    </div>
+                    <div style="font-size: 16px; color: var(--text-primary); margin-top: 12px;">
+                        Вход: <strong>${this.entryPrice.toFixed(5)}</strong><br>
+                        Выход: <strong>${this.exitPrice.toFixed(5)}</strong><br>
+                        Изменение: <strong>${pips} пунктов</strong>
+                    </div>
+                `;
+                
+                showAlert(`Сигнал завершен: ${resultText} (${pips} пунктов)`, this.result === 'win' ? 'info' : 'warning');
+                updateHistoryDisplay();
+            }
+            
+            reset() {
+                this.activeSignal = null;
+                this.entryPrice = null;
+                this.entryTime = null;
+                this.exitPrice = null;
+                this.exitTime = null;
+                this.result = null;
+                
+                const monitorStatus = document.getElementById('signalMonitorStatus');
+                if (monitorStatus) {
+                    monitorStatus.remove();
+                }
+            }
+            
+            isMonitoring() {
+                return this.activeSignal !== null && this.result === 'pending';
+            }
+        }
+        
+        const signalMonitor = new SignalMonitor();
+        
+        // ═══════════════════════════════════════════════════════════════════════════
+        // CAPITAL.COM API ИНТЕГРАЦИЯ
+        // ═══════════════════════════════════════════════════════════════════════════
+        
+        /**
+         * Создать сессию Capital.com с несколькими попытками
+         */
+        async function createCapitalSession() {
+            try {
+                console.log('[v0] Инициализация с Capital.com API');
+                
+                // Попытка 1: Демо API
+                console.log('[v0] Попытка 1: Подключение к демо API...');
+                let success = await tryCreateSession(CONFIG.API_BASE_URL);
+                if (success) return true;
+                
+                // Попытка 2: Реальный API
+                console.log('[v0] Попытка 2: Подключение к реальному API...');
+                success = await tryCreateSession(CONFIG.API_BASE_URL_LIVE);
+                if (success) return true;
+                
+                // Попытка 3: Альтернативный формат с encryptedPassword
+                console.log('[v0] Попытка 3: Альтернативный формат запроса...');
+                success = await tryCreateSessionAlternative(CONFIG.API_BASE_URL);
+                if (success) return true;
+                
+                throw new Error('Все попытки подключения не удались');
+                
+            } catch (error) {
+                console.error('[v0] Критическая ошибка создания сессии:', error);
+                showAlert(`Не удалось подключиться к Capital.com. Включите Демо режим для тестирования.`, 'error');
+                return false;
+            }
+        }
+        
+        /**
+         * Попытка создания сессии с базовым форматом
+         */
+        async function tryCreateSession(baseUrl) {
+            try {
+                console.log('[v0] URL:', `${baseUrl}/api/v1/session`);
+                console.log('[v0] API Key:', CONFIG.CAPITAL_API_KEY);
+                console.log('[v0] Identifier:', CONFIG.CAPITAL_IDENTIFIER);
+                
+                const response = await fetch(`${baseUrl}/api/v1/session`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CAP-API-KEY': CONFIG.CAPITAL_API_KEY
+                    },
+                    body: JSON.stringify({
+                        identifier: CONFIG.CAPITAL_IDENTIFIER,
+                        password: CONFIG.CAPITAL_PASSWORD,
+                        encryptedPassword: false
+                    })
+                });
+                
+                console.log('[v0] Статус ответа:', response.status);
+                
+                if (!response.ok) {
+                    const errorText = await response.text();
+                    console.error('[v0] Ошибка ответа:', errorText);
+                    return false;
+                }
+                
+                // Получаем токены из заголовков
+                STATE.cst = response.headers.get('CST');
+                STATE.xSecurityToken = response.headers.get('X-SECURITY-TOKEN');
+                
+                console.log('[v0] CST:', STATE.cst);
+                console.log('[v0] X-SECURITY-TOKEN:', STATE.xSecurityToken);
+                
+                if (!STATE.cst || !STATE.xSecurityToken) {
+                    console.error('[v0] Токены не получены');
+                    return false;
+                }
+                
+                console.log('[v0] ✓ Сессия создана успешно');
+                return true;
+                
+            } catch (error) {
+                console.error('[v0] Ошибка tryCreateSession:', error);
+                return false;
+            }
+        }
+        
+        /**
+         * Альтернативный метод создания сессии
+         */
+        async function tryCreateSessionAlternative(baseUrl) {
+            try {
+                console.log('[v0] Альтернативный метод с encryptedPassword: true');
+                
+                const response = await fetch(`${baseUrl}/api/v1/session`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CAP-API-KEY': CONFIG.CAPITAL_API_KEY,
+                        'Accept': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        identifier: CONFIG.CAPITAL_IDENTIFIER,
+                        password: CONFIG.CAPITAL_PASSWORD,
+                        encryptedPassword: true
+                    })
+                });
+                
+                console.log('[v0] Статус альтернативного ответа:', response.status);
+                
+                if (!response.ok) {
+                    const errorText = await response.text();
+                    console.error('[v0] Альтернативная ошибка:', errorText);
+                    return false;
+                }
+                
+                STATE.cst = response.headers.get('CST');
+                STATE.xSecurityToken = response.headers.get('X-SECURITY-TOKEN');
+                
+                if (!STATE.cst || !STATE.xSecurityToken) {
+                    return false;
+                }
+                
+                console.log('[v0] ✓ Альтернативная сессия создана');
+                return true;
+                
+            } catch (error) {
+                console.error('[v0] Ошибка альтернативного метода:', error);
+                return false;
+            }
+        }
+        
+        /**
+         * Получить цены от Capital.com API
+         */
+        async function fetchCapitalPrices() {
+            if (!STATE.cst || !STATE.xSecurityToken) {
+                const sessionCreated = await createCapitalSession();
+                if (!sessionCreated) {
+                    console.log('[v0] Не удалось создать сессию, переключаюсь на демо режим');
+                    if (!STATE.demoMode) {
+                        showAlert('Автоматическое переключение на Демо режим', 'warning');
+                        handleDemoMode(); // Автоматически включаем демо режим
+                    }
+                    return false;
+                }
+            }
+            
+            try {
+                const baseUrl = CONFIG.USE_DEMO ? CONFIG.API_BASE_URL : CONFIG.API_BASE_URL_LIVE;
+                const epic = STATE.currentAsset.epic;
+                
+                console.log('[v0] Получение цен для:', epic);
+                
+                const response = await fetch(
+                    `${baseUrl}/api/v1/prices/${epic}?resolution=MINUTE&max=100`,
+                    {
+                        method: 'GET',
+                        headers: {
+                            'X-CAP-API-KEY': CONFIG.CAPITAL_API_KEY,
+                            'CST': STATE.cst,
+                            'X-SECURITY-TOKEN': STATE.xSecurityToken
+                        }
+                    }
+                );
+                
+                console.log('[v0] Статус ответа цен:', response.status);
+                
+                if (response.status === 401) {
+                    console.log('[v0] Токен истек, пересоздаем сессию');
+                    STATE.cst = null;
+                    STATE.xSecurityToken = null;
+                    return await fetchCapitalPrices();
+                }
+                
+                if (!response.ok) {
+                    const errorText = await response.text();
+                    console.error('[v0] Ошибка получения цен:', errorText);
+                    throw new Error(`HTTP ${response.status}: ${errorText}`);
+                }
+                
+                const data = await response.json();
+                console.log('[v0] Получено свечей:', data.prices ? data.prices.length : 0);
+                
+                if (!data.prices || data.prices.length === 0) {
+                    throw new Error('Нет данных о ценах');
+                }
+                
+                STATE.priceData = data.prices.map(candle => {
+                    const open = (candle.openPrice.bid + candle.openPrice.ask) / 2;
+                    const high = (candle.highPrice.bid + candle.highPrice.ask) / 2;
+                    const low = (candle.lowPrice.bid + candle.lowPrice.ask) / 2;
+                    const close = (candle.closePrice.bid + candle.closePrice.ask) / 2;
+                    
+                    return {
+                        time: new Date(candle.snapshotTime).getTime() / 1000,
+                        open: open,
+                        high: high,
+                        low: low,
+                        close: close
+                    };
+                }).sort((a, b) => a.time - b.time);
+                
+                if (STATE.priceData.length > 0) {
+                    const previousPrice = STATE.currentPrice; // Сохраняем предыдущую цену
+                    STATE.currentPrice = STATE.priceData[STATE.priceData.length - 1].close;
+                    console.log('[v0] ✓ Текущая цена:', STATE.currentPrice);
+                    updateCurrentPricePanel(previousPrice); // Обновляем панель
+                }
+                
+                updateChart();
+                updateIndicatorsDisplay();
+                updateConnectionStatus(true, 'Подключено к Capital.com');
+                return true;
+                
+            } catch (error) {
+                console.error('[v0] Ошибка получения цен:', error);
+                showAlert(`Ошибка получения данных: ${error.message}`, 'error');
+                updateConnectionStatus(false, 'Ошибка подключения');
+                
+                // Автоматически переключаемся на демо режим при ошибке
+                if (!STATE.demoMode) {
+                    console.log('[v0] Автоматическое переключение на демо режим');
+                    setTimeout(() => {
+                        handleDemoMode();
+                    }, 2000);
+                }
+                
+                return false;
+            }
+        }
+        
+        /**
+         * Генерировать демо данные
+         */
+        function generateDemoPrice() {
+            const volatility = 0.0002;
+            const change = (Math.random() - 0.5) * volatility;
+            STATE.demoPrice += change;
+            
+            const open = STATE.demoPrice;
+            const close = STATE.demoPrice + (Math.random() - 0.5) * volatility;
+            const high = Math.max(open, close) + Math.random() * volatility * 0.5;
+            const low = Math.min(open, close) - Math.random() * volatility * 0.5;
+            
+            return {
+                time: Date.now() / 1000,
+                open: open,
+                high: high,
+                low: low,
+                close: close
+            };
+        }
+        
+        /**
+         * Обновить данные о ценах
+         */
+        async function updatePriceData() {
+            if (STATE.isPaused) return;
+            
+            if (STATE.demoMode) {
+                const candle = generateDemoPrice();
+                STATE.priceData.push(candle);
+                
+                if (STATE.priceData.length > CONFIG.MAX_CANDLES) {
+                    STATE.priceData.shift();
+                }
+                
+                const previousPrice = STATE.currentPrice;
+                STATE.currentPrice = candle.close;
+                updateCurrentPricePanel(previousPrice);
+                updateChart();
+                updateIndicatorsDisplay();
+                updateConnectionStatus(true, 'Демо режим');
+                return true;
+            } else {
+                return await fetchCapitalPrices();
+            }
+        }
+        
+        // ═══════════════════════════════════════════════════════════════════════════
+        // ОБНОВЛЕНИЕ ПАНЕЛИ ТЕКУЩЕЙ ЦЕНЫ
+        // ═══════════════════════════════════════════════════════════════════════════
+        
+        function updateCurrentPricePanel(previousPrice = null) {
+            const priceValueEl = document.getElementById('currentPriceValue');
+            const priceChangeEl = document.getElementById('priceChange');
+            
+            if (!STATE.currentPrice) {
+                priceValueEl.textContent = '--';
+                priceChangeEl.textContent = '--';
+                return;
+            }
+            
+            priceValueEl.textContent = STATE.currentPrice.toFixed(5);
+            
+            if (previousPrice && previousPrice !== STATE.currentPrice) {
+                const change = STATE.currentPrice - previousPrice;
+                const changePercent = (change / previousPrice * 100).toFixed(3);
+                const changePips = (change * 10000).toFixed(1);
+                
+                priceChangeEl.textContent = `${change > 0 ? '▲' : '▼'} ${changePips} пунктов (${changePercent}%)`;
+                priceChangeEl.className = `price-change ${change > 0 ? 'positive' : 'negative'}`;
+            } else {
+                priceChangeEl.textContent = '-- пунктов';
+                priceChangeEl.className = 'price-change';
+            }
+        }
+        
+        // ═══════════════════════════════════════════════════════════════════════════
+        // ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
+        // ═══════════════════════════════════════════════════════════════════════════
+        
+        function formatKyivTime(date = new Date()) {
+            return date.toLocaleString('ru-RU', {
+                timeZone: CONFIG.TIMEZONE,
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit',
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+                hour12: false
+            });
+        }
+        
+        function showAlert(message, type = 'info') {
+            const container = document.getElementById('alertContainer');
+            const alert = document.createElement('div');
+            alert.className = `alert ${type}`;
+            alert.textContent = message;
+            container.appendChild(alert);
+            
+            setTimeout(() => {
+                alert.style.opacity = '0';
+                setTimeout(() => alert.remove(), 300);
+            }, 5000);
+        }
+        
+        function updateConnectionStatus(connected, message) {
+            const dot = document.getElementById('connectionStatus');
+            const text = document.getElementById('connectionText');
+            
+            dot.className = `status-dot ${connected ? '' : 'error'}`;
+            text.textContent = message;
+        }
+        
+        function getSecondsIntoCandle() {
+            return new Date().getSeconds();
+        }
+        
+        // ═══════════════════════════════════════════════════════════════════════════
+        // РАСЧЕТ ИНДИКАТОРОВ (без изменений)
+        // ═══════════════════════════════════════════════════════════════════════════
+        
+        function calculateSMA(data, period) {
+            if (data.length < period) return null;
+            const slice = data.slice(-period);
+            return slice.reduce((acc, val) => acc + val, 0) / period;
+        }
+        
+        function calculateEMA(data, period) {
+            if (data.length < period) return null;
+            const multiplier = 2 / (period + 1);
+            let ema = calculateSMA(data.slice(0, period), period);
+            for (let i = period; i < data.length; i++) {
+                ema = (data[i] - ema) * multiplier + ema;
+            }
+            return ema;
+        }
+        
+        function calculateRSI(prices, period = 14) {
+            if (prices.length < period + 1) return null;
+            let gains = 0, losses = 0;
+            for (let i = 1; i <= period; i++) {
+                const change = prices[i] - prices[i - 1];
+                if (change > 0) gains += change;
+                else losses -= change;
+            }
+            let avgGain = gains / period;
+            let avgLoss = losses / period;
+            for (let i = period + 1; i < prices.length; i++) {
+                const change = prices[i] - prices[i - 1];
+                avgGain = ((avgGain * (period - 1)) + (change > 0 ? change : 0)) / period;
+                avgLoss = ((avgLoss * (period - 1)) + (change < 0 ? -change : 0)) / period;
+            }
+            if (avgLoss === 0) return 100;
+            return 100 - (100 / (1 + avgGain / avgLoss));
+        }
+        
+        function calculateMACD(prices, fastPeriod = 12, slowPeriod = 26, signalPeriod = 9) {
+            if (prices.length < slowPeriod) return null;
+            const emaFast = calculateEMA(prices, fastPeriod);
+            const emaSlow = calculateEMA(prices, slowPeriod);
+            if (!emaFast || !emaSlow) return null;
+            const macdLine = emaFast - emaSlow;
+            const signalLine = macdLine * 0.9; // Простой расчет сигнальной линии
+            return {
+                macd: macdLine,
+                signal: signalLine,
+                histogram: macdLine - signalLine
+            };
+        }
+        
+        function calculateBollingerBands(prices, period = 20, stdDev = 2) {
+            if (prices.length < period) return null;
+            const sma = calculateSMA(prices, period);
+            if (!sma) return null;
+            const slice = prices.slice(-period);
+            const variance = slice.reduce((acc, price) => acc + Math.pow(price - sma, 2), 0) / period;
+            const sd = Math.sqrt(variance);
+            return {
+                upper: sma + (sd * stdDev),
+                middle: sma,
+                lower: sma - (sd * stdDev)
+            };
+        }
+        
+        function calculateATR(candles, period = 14) {
+            if (candles.length < period + 1) return null;
+            const trueRanges = [];
+            for (let i = 1; i < candles.length; i++) {
+                const tr = Math.max(
+                    candles[i].high - candles[i].low,
+                    Math.abs(candles[i].high - candles[i - 1].close),
+                    Math.abs(candles[i].low - candles[i - 1].close)
+                );
+                trueRanges.push(tr);
+            }
+            return calculateSMA(trueRanges, period);
+        }
+        
+        function calculateAllIndicators() {
+            if (STATE.priceData.length < 30) return null; // Требуем достаточно данных
+            const closes = STATE.priceData.map(c => c.close);
+            return {
+                emaFast: calculateEMA(closes, CONFIG.INDICATORS.EMA_FAST),
+                emaSlow: calculateEMA(closes, CONFIG.INDICATORS.EMA_SLOW),
+                rsi: calculateRSI(closes, CONFIG.INDICATORS.RSI_PERIOD),
+                macd: calculateMACD(closes, CONFIG.INDICATORS.MACD.fast, CONFIG.INDICATORS.MACD.slow, CONFIG.INDICATORS.MACD.signal),
+                bollinger: calculateBollingerBands(closes, CONFIG.INDICATORS.BOLLINGER.period, CONFIG.INDICATORS.BOLLINGER.stdDev),
+                atr: calculateATR(STATE.priceData, CONFIG.INDICATORS.ATR_PERIOD),
+                currentPrice: closes[closes.length - 1]
+            };
+        }
+        
+        // ═══════════════════════════════════════════════════════════════════════════
+        // ЛОГИКА ГЕНЕРАЦИИ СИГНАЛОВ - УЛУЧШЕННАЯ ТОЧНОСТЬ
+        // ═══════════════════════════════════════════════════════════════════════════
+        
+        function generateSignal() {
+            const indicators = calculateAllIndicators();
+            if (!indicators) {
+                showAlert('Недостаточно данных для анализа', 'warning');
+                return null;
+            }
+            
+            STATE.indicators = indicators;
+            
+            const confirmations = { long: [], short: [] };
+            
+            // 1. СТРОГИЙ EMA АНАЛИЗ - требуем явное пересечение и расстояние
+            if (indicators.emaFast && indicators.emaSlow) {
+                const emaDiff = indicators.emaFast - indicators.emaSlow;
+                const emaDiffPercent = (Math.abs(emaDiff) / indicators.emaSlow) * 100;
+                
+                // Требуем минимум 0.02% разницы для подтверждения тренда
+                if (emaDiff > 0 && emaDiffPercent > 0.02) {
+                    confirmations.long.push({
+                        name: 'EMA',
+                        value: `${indicators.emaFast.toFixed(5)} > ${indicators.emaSlow.toFixed(5)}`,
+                        reason: `Сильный бычий тренд: EMA разница ${emaDiffPercent.toFixed(3)}%`
+                    });
+                } else if (emaDiff < 0 && emaDiffPercent > 0.02) {
+                    confirmations.short.push({
+                        name: 'EMA',
+                        value: `${indicators.emaFast.toFixed(5)} < ${indicators.emaSlow.toFixed(5)}`,
+                        reason: `Сильный медвежий тренд: EMA разница ${emaDiffPercent.toFixed(3)}%`
+                    });
+                }
+            }
+            
+            // 2. СТРОГИЙ RSI АНАЛИЗ - более точные зоны
+            if (indicators.rsi) {
+                if (indicators.rsi < 25) {
+                    // Сильная перепроданность
+                    confirmations.long.push({
+                        name: 'RSI',
+                        value: indicators.rsi.toFixed(2),
+                        reason: 'Критическая перепроданность (RSI < 25) - сильный сигнал на покупку'
+                    });
+                } else if (indicators.rsi > 75) {
+                    // Сильная перекупленность
+                    confirmations.short.push({
+                        name: 'RSI',
+                        value: indicators.rsi.toFixed(2),
+                        reason: 'Критическая перекупленность (RSI > 75) - сильный сигнал на продажу'
+                    });
+                } else if (indicators.rsi >= 55 && indicators.rsi <= 65) {
+                    // Умеренная бычья зона
+                    confirmations.long.push({
+                        name: 'RSI',
+                        value: indicators.rsi.toFixed(2),
+                        reason: 'RSI в бычьей зоне (55-65) - восходящий импульс'
+                    });
+                } else if (indicators.rsi >= 35 && indicators.rsi <= 45) {
+                    // Умеренная медвежья зона
+                    confirmations.short.push({
+                        name: 'RSI',
+                        value: indicators.rsi.toFixed(2),
+                        reason: 'RSI в медвежьей зоне (35-45) - нисходящий импульс'
+                    });
+                }
+            }
+            
+            // 3. СТРОГИЙ MACD АНАЛИЗ - требуем сильный сигнал
+            if (indicators.macd) {
+                const histogramStrength = Math.abs(indicators.macd.histogram);
+                
+                if (indicators.macd.histogram > 0 && histogramStrength > 0.00005) {
+                    confirmations.long.push({
+                        name: 'MACD',
+                        value: indicators.macd.macd.toFixed(6),
+                        reason: `MACD сильно выше сигнальной линии (гистограмма: ${indicators.macd.histogram.toFixed(6)})`
+                    });
+                } else if (indicators.macd.histogram < 0 && histogramStrength > 0.00005) {
+                    confirmations.short.push({
+                        name: 'MACD',
+                        value: indicators.macd.macd.toFixed(6),
+                        reason: `MACD сильно ниже сигнальной линии (гистограмма: ${indicators.macd.histogram.toFixed(6)})`
+                    });
+                }
+            }
+            
+            // 4. СТРОГИЙ BOLLINGER BANDS АНАЛИЗ
+            if (indicators.bollinger) {
+                const price = indicators.currentPrice;
+                const range = indicators.bollinger.upper - indicators.bollinger.lower;
+                const lowerDist = price - indicators.bollinger.lower;
+                const upperDist = indicators.bollinger.upper - price;
+                
+                // Требуем, чтобы цена была очень близко к границам (в пределах 10%)
+                if (lowerDist < range * 0.1) {
+                    confirmations.long.push({
+                        name: 'Bollinger',
+                        value: price.toFixed(5),
+                        reason: `Цена касается нижней полосы Боллинджера - вероятен отскок вверх`
+                    });
+                } else if (upperDist < range * 0.1) {
+                    confirmations.short.push({
+                        name: 'Bollinger',
+                        value: price.toFixed(5),
+                        reason: `Цена касается верхней полосы Боллинджера - вероятен отскок вниз`
+                    });
+                }
+            }
+            
+            // 5. ATR ПОДТВЕРЖДЕНИЕ ВОЛАТИЛЬНОСТИ - требуем достаточную волатильность
+            if (indicators.atr) {
+                const atrPercent = (indicators.atr / indicators.currentPrice) * 100;
+                
+                if (atrPercent > 0.08) {
+                    // Достаточная волатильность для торговли
+                    if (confirmations.long.length > 0) {
+                        confirmations.long.push({
+                            name: 'ATR',
+                            value: indicators.atr.toFixed(6),
+                            reason: `Высокая волатильность (${atrPercent.toFixed(3)}%) - благоприятные условия для сделки`
+                        });
+                    }
+                    if (confirmations.short.length > 0) {
+                        confirmations.short.push({
+                            name: 'ATR',
+                            value: indicators.atr.toFixed(6),
+                            reason: `Высокая волатильность (${atrPercent.toFixed(3)}%) - благоприятные условия для сделки`
+                        });
+                    }
+                }
+            }
+            
+            // 6. АНАЛИЗ ТРЕНДА НА ОСНОВЕ ПОСЛЕДНИХ СВЕЧЕЙ
+            if (STATE.priceData.length >= 5) {
+                const recentCandles = STATE.priceData.slice(-5);
+                let bullishCandles = 0;
+                let bearishCandles = 0;
+                
+                recentCandles.forEach(candle => {
+                    if (candle.close > candle.open) bullishCandles++;
+                    else if (candle.close < candle.open) bearishCandles++;
+                });
+                
+                if (bullishCandles >= 4) {
+                    confirmations.long.push({
+                        name: 'Тренд',
+                        value: `${bullishCandles}/5`,
+                        reason: `Сильный восходящий тренд: ${bullishCandles} из 5 последних свечей бычьи`
+                    });
+                } else if (bearishCandles >= 4) {
+                    confirmations.short.push({
+                        name: 'Тренд',
+                        value: `${bearishCandles}/5`,
+                        reason: `Сильный нисходящий тренд: ${bearishCandles} из 5 последних свечей медвежьи`
+                    });
+                }
+            }
+            
+            // ОПРЕДЕЛЕНИЕ НАПРАВЛЕНИЯ СИГНАЛА
+            let direction = null;
+            let selectedConfirmations = [];
+            let confidence = 0;
+            
+            // Требуем минимум 3 подтверждения для сигнала
+            if (confirmations.long.length >= CONFIG.MIN_CONFIRMATIONS) {
+                direction = 'LONG';
+                selectedConfirmations = confirmations.long;
+                confidence = Math.min(95, 40 + (confirmations.long.length * 12));
+            } else if (confirmations.short.length >= CONFIG.MIN_CONFIRMATIONS) {
+                direction = 'SHORT';
+                selectedConfirmations = confirmations.short;
+                confidence = Math.min(95, 40 + (confirmations.short.length * 12));
+            }
+            
+            if (!direction) {
+                console.log('[v0] Недостаточно подтверждений:', {
+                    long: confirmations.long.length,
+                    short: confirmations.short.length,
+                    required: CONFIG.MIN_CONFIRMATIONS
+                });
+                return null;
+            }
+            
+            // ОПРЕДЕЛЕНИЕ ВРЕМЕНИ ВХОДА НА ОСНОВЕ АНАЛИЗА
+            const secondsIntoCandle = getSecondsIntoCandle();
+            let entryTiming, entryExplanation;
+            
+            // Анализируем текущую свечу
+            const currentCandle = STATE.priceData[STATE.priceData.length - 1];
+            const candleDirection = currentCandle.close > currentCandle.open ? 'bullish' : 'bearish';
+            const candleStrength = Math.abs(currentCandle.close - currentCandle.open) / currentCandle.open;
+            
+            // Если направление свечи совпадает с сигналом и свеча сильная - входим сейчас
+            if ((direction === 'LONG' && candleDirection === 'bullish' && candleStrength > 0.0001) ||
+                (direction === 'SHORT' && candleDirection === 'bearish' && candleStrength > 0.0001)) {
+                entryTiming = 'войти на закрытии текущей свечи';
+                entryExplanation = `Текущая свеча подтверждает сигнал. Откройте сделку на 1 минуту при закрытии текущей свечи (через ${60 - secondsIntoCandle}с).`;
+            } else {
+                entryTiming = 'ждать открытия следующей свечи';
+                entryExplanation = `Текущая свеча не подтверждает сигнал. Безопаснее войти в начале следующей минуты (через ${60 - secondsIntoCandle}с).`;
+            }
+            
+            return {
+                asset: STATE.currentAsset.name,
+                direction: direction,
+                timestamp_kyiv: formatKyivTime(),
+                entry_timing: entryTiming,
+                entry_explanation: entryExplanation,
+                seconds_into_candle: secondsIntoCandle,
+                time_to_entry: 60 - secondsIntoCandle,
+                duration_minutes: CONFIG.SIGNAL_DURATION,
+                confidence: confidence,
+                indicators_used: selectedConfirmations,
+                reason: selectedConfirmations.map(c => c.reason).join('; '),
+                price: indicators.currentPrice,
+                result: 'pending' // Добавлено для мониторинга
+            };
+        }
+        
+        function displaySignal(signal) {
+            if (!signal) {
+                document.getElementById('signalDisplay').innerHTML = `
+                    <p class="signal-message">Сигнал не сгенерирован. Недостаточно подтверждений от индикаторов (требуется минимум ${CONFIG.MIN_CONFIRMATIONS}).</p>
+                    <p class="signal-message" style="margin-top: 12px; font-size: 14px;">
+                        Приложение использует строгий технический анализ для максимальной точности сигналов.
+                    </p>
+                `;
+                return;
+            }
+            
+            STATE.currentSignal = signal;
+            STATE.signalHistory.unshift(signal);
+            if (STATE.signalHistory.length > 50) STATE.signalHistory.pop();
+            
+            const directionClass = signal.direction.toLowerCase();
+            const directionEmoji = signal.direction === 'LONG' ? '📈' : '📉';
+            const directionText = signal.direction === 'LONG' ? 'ВВЕРХ' : 'ВНИЗ';
+            
+            const html = `
+                <div class="signal-badge ${directionClass}">
+                    ${directionEmoji} ${directionText}
+                </div>
+                <p class="signal-message">
+                    <strong>${signal.asset}</strong> • ${signal.timestamp_kyiv}
+                </p>
+                
+                <div class="entry-timing-box">
+                    <div class="timing-label">⏰ ВРЕМЯ ВХОДА</div>
+                    <div class="timing-value">${signal.entry_timing}</div>
+                    <div class="timing-explanation">${signal.entry_explanation}</div>
+                </div>
+                
+                <div class="countdown-label">Время до действия:</div>
+                <div class="countdown" id="signalCountdown">${signal.time_to_entry}с</div>
+                
+                <div class="signal-details">
+                    <div class="detail-item">
+                        <div class="detail-label">Актив</div>
+                        <div class="detail-value">${signal.asset}</div>
+                    </div>
+                    <div class="detail-item">
+                        <div class="detail-label">Направление</div>
+                        <div class="detail-value">${directionText}</div>
+                    </div>
+                    <div class="detail-item">
+                        <div class="detail-label">Цена входа</div>
+                        <div class="detail-value">${signal.price.toFixed(5)}</div>
+                    </div>
+                    <div class="detail-item">
+                        <div class="detail-label">Уверенность</div>
+                        <div class="detail-value">${signal.confidence}%</div>
+                    </div>
+                    <div class="detail-item">
+                        <div class="detail-label">Длительность</div>
+                        <div class="detail-value">${signal.duration_minutes} мин</div>
+                    </div>
+                    <div class="detail-item">
+                        <div class="detail-label">Подтверждений</div>
+                        <div class="detail-value">${signal.indicators_used.length}</div>
+                    </div>
+                </div>
+                
+                <div style="margin-top: 24px; text-align: left;">
+                    <div class="detail-label">ТЕХНИЧЕСКИЙ АНАЛИЗ</div>
+                    <p style="color: var(--text-secondary); margin-top: 10px; line-height: 1.7;">
+                        ${signal.reason}
+                    </p>
+                </div>
+                
+                <div style="margin-top: 24px; text-align: left;">
+                    <div class="detail-label">ИНДИКАТОРЫ (${signal.indicators_used.length})</div>
+                    <div class="indicators-panel" style="margin-top: 16px;">
+                        ${signal.indicators_used.map(ind => `
+                            <div class="indicator-item">
+                                <div class="indicator-name">${ind.name}</div>
+                                <div class="indicator-value">${ind.value}</div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+                
+                <div class="json-output">
+${JSON.stringify(signal, null, 2)}
+                </div>
+            `;
+            
+            document.getElementById('signalDisplay').innerHTML = html;
+            startCountdown(signal.time_to_entry);
+            
+            if (!signalMonitor.isMonitoring()) {
+                signalMonitor.startMonitoring(signal, signal.price);
+            }
+            
+            showAlert(`${directionText} сигнал для ${signal.asset}! Уверенность: ${signal.confidence}%`, 'info');
+        }
+        
+        function startCountdown(initialSeconds) {
+            if (STATE.countdownInterval) clearInterval(STATE.countdownInterval);
+            let seconds = initialSeconds;
+            const countdownEl = document.getElementById('signalCountdown');
+            
+            STATE.countdownInterval = setInterval(() => {
+                seconds--;
+                if (countdownEl) countdownEl.textContent = `${seconds}с`;
+                if (seconds <= 0) {
+                    clearInterval(STATE.countdownInterval);
+                    if (countdownEl) {
+                        countdownEl.textContent = 'ВРЕМЯ ВЫШЛО';
+                        countdownEl.style.color = 'var(--text-secondary)';
+                    }
+                }
+            }, 1000);
+        }
+        
+        // ═══════════════════════════════════════════════════════════════════════════
+        // УПРАВЛЕНИЕ ГРАФИКОМ (Lightweight Charts)
+        // ═══════════════════════════════════════════════════════════════════════════
+        
+        /**
+         * Улучшена инициализация графика с лучшими настройками
+         */
+        function initChart() {
+            const container = document.getElementById('chartContainer');
+            
+            STATE.chart = LightweightCharts.createChart(container, {
+                width: container.clientWidth,
+                height: 500,
+                layout: {
+                    background: { color: '#151520' },
+                    textColor: '#a0a0b0',
+                },
+                grid: {
+                    vertLines: { color: '#2a2a3e' },
+                    horzLines: { color: '#2a2a3e' },
+                },
+                crosshair: {
+                    mode: LightweightCharts.CrosshairMode.Normal,
+                },
+                rightPriceScale: {
+                    borderColor: '#2a2a3e',
+                    scaleMargins: {
+                        top: 0.1,
+                        bottom: 0.1,
+                    },
+                },
+                timeScale: {
+                    borderColor: '#2a2a3e',
+                    timeVisible: true,
+                    secondsVisible: true, // Показываем секунды
+                    fixLeftEdge: true,
+                    fixRightEdge: true,
+                },
+                handleScroll: {
+                    mouseWheel: true,
+                    pressedMouseMove: true,
+                    horzTouchDrag: true,
+                    vertTouchDrag: true,
+                },
+                handleScale: {
+                    axisPressedMouseMove: true,
+                    mouseWheel: true,
+                    pinch: true,
+                },
+            });
+            
+            STATE.candleSeries = STATE.chart.addCandlestickSeries({
+                upColor: '#39ff14',
+                downColor: '#ff6600',
+                borderVisible: false,
+                wickUpColor: '#39ff14',
+                wickDownColor: '#ff6600',
+            });
+            
+            // Автоматическое изменение размера
+            window.addEventListener('resize', () => {
+                STATE.chart.applyOptions({ width: container.clientWidth });
+            });
+        }
+        
+        /**
+         * Улучшено обновление графика
+         */
+        function updateChart() {
+            if (!STATE.chart || !STATE.candleSeries) return;
+            if (STATE.priceData.length === 0) return;
+            
+            console.log('[v0] Обновление графика, свечей:', STATE.priceData.length);
+            console.log('[v0] Первая свеча:', STATE.priceData[0]);
+            console.log('[v0] Последняя свеча:', STATE.priceData[STATE.priceData.length - 1]);
+            
+            STATE.candleSeries.setData(STATE.priceData);
+            STATE.chart.timeScale().fitContent();
+        }
+        
+        // ═══════════════════════════════════════════════════════════════════════════
+        // ОБНОВЛЕНИЕ ИНТЕРФЕЙСА
+        // ═══════════════════════════════════════════════════════════════════════════
+        
+        /**
+         * Улучшено отображение индикаторов с текущей ценой
+         */
+        function updateIndicatorsDisplay() {
+            const indicators = STATE.indicators;
+            const panel = document.getElementById('indicatorsPanel');
+            
+            if (!indicators || Object.keys(indicators).length === 0) {
+                panel.innerHTML = '<p style="color: var(--text-secondary);">Расчет индикаторов...</p>';
+                return;
+            }
+            
+            panel.innerHTML = `
+                <div class="indicator-item" style="border-left-color: var(--neon-cyan); background: rgba(0, 243, 255, 0.15);">
+                    <div class="indicator-name">💰 ТЕКУЩАЯ ЦЕНА</div>
+                    <div class="indicator-value" style="font-size: 20px; color: var(--neon-cyan);">${STATE.currentPrice ? STATE.currentPrice.toFixed(5) : 'Н/Д'}</div>
+                </div>
+                <div class="indicator-item">
+                    <div class="indicator-name">EMA ${CONFIG.INDICATORS.EMA_FAST}</div>
+                    <div class="indicator-value">${indicators.emaFast ? indicators.emaFast.toFixed(5) : 'Н/Д'}</div>
+                </div>
+                <div class="indicator-item">
+                    <div class="indicator-name">EMA ${CONFIG.INDICATORS.EMA_SLOW}</div>
+                    <div class="indicator-value">${indicators.emaSlow ? indicators.emaSlow.toFixed(5) : 'Н/Д'}</div>
+                </div>
+                <div class="indicator-item">
+                    <div class="indicator-name">RSI</div>
+                    <div class="indicator-value">${indicators.rsi ? indicators.rsi.toFixed(2) : 'Н/Д'}</div>
+                </div>
+                <div class="indicator-item">
+                    <div class="indicator-name">MACD</div>
+                    <div class="indicator-value">${indicators.macd ? indicators.macd.macd.toFixed(6) : 'Н/Д'}</div>
+                </div>
+                <div class="indicator-item">
+                    <div class="indicator-name">BB Верхняя</div>
+                    <div class="indicator-value">${indicators.bollinger ? indicators.bollinger.upper.toFixed(5) : 'Н/Д'}</div>
+                </div>
+                <div class="indicator-item">
+                    <div class="indicator-name">BB Нижняя</div>
+                    <div class="indicator-value">${indicators.bollinger ? indicators.bollinger.lower.toFixed(5) : 'Н/Д'}</div>
+                </div>
+                <div class="indicator-item">
+                    <div class="indicator-name">ATR</div>
+                    <div class="indicator-value">${indicators.atr ? indicators.atr.toFixed(6) : 'Н/Д'}</div>
+                </div>
+            `;
+        }
+        
+        function updateHistoryDisplay() {
+            const list = document.getElementById('historyList');
+            if (STATE.signalHistory.length === 0) {
+                list.innerHTML = '<p style="color: var(--text-secondary); text-align: center; padding: 24px;">История пуста</p>';
+                return;
+            }
+            
+            list.innerHTML = STATE.signalHistory.map(signal => {
+                const directionText = signal.direction === 'LONG' ? 'ВВЕРХ' : 'ВНИЗ';
+                const resultBadge = signal.result ? 
+                    `<span class="history-result ${signal.result}">
+                        ${signal.result === 'win' ? '✅ ВЫИГРЫШ' : signal.result === 'loss' ? '❌ ПРОИГРЫШ' : '⏳ В ПРОЦЕССЕ'}
+                    </span>` : '';
+                
+                const pipsInfo = signal.pips ? 
+                    `<span>📊 ${signal.pips} пунктов</span>` : '';
+                
+                return `
+                <div class="history-item ${signal.direction.toLowerCase()}">
+                    <div class="history-header">
+                        <span class="history-asset">${signal.asset}</span>
+                        <div>
+                            <span class="history-direction ${signal.direction.toLowerCase()}">${directionText}</span>
+                            ${resultBadge}
+                        </div>
+                    </div>
+                    <div class="history-meta">
+                        <span>⏰ ${signal.timestamp_kyiv}</span>
+                        <span>📊 ${signal.confidence}%</span>
+                        <span>💰 ${signal.price.toFixed(5)}</span>
+                        ${pipsInfo}
+                    </div>
+                    ${signal.exitPrice ? `
+                        <div style="font-size: 12px; color: var(--text-secondary); margin-top: 8px;">
+                            Вход: ${signal.entryPrice.toFixed(5)} → Выход: ${signal.exitPrice.toFixed(5)}
+                        </div>
+                    ` : ''}
+                </div>
+            `}).join('');
+        }
+        
+        function updateTimeDisplay() {
+            document.getElementById('currentTime').textContent = formatKyivTime();
+        }
+        
+        // ═══════════════════════════════════════════════════════════════════════════
+        // ОБРАБОТЧИКИ СОБЫТИЙ
+        // ═══════════════════════════════════════════════════════════════════════════
+        
+        async function handleGetSignal() {
+            const btn = document.getElementById('getSignalBtn');
+            btn.disabled = true;
+            btn.innerHTML = '<span class="loading"></span> Анализ...';
+            
+            await updatePriceData();
+            const signal = generateSignal();
+            displaySignal(signal);
+            
+            btn.disabled = false;
+            btn.innerHTML = '📊 Получить сигнал';
+        }
+        
+        function handleAutoUpdate() {
+            STATE.isAutoUpdate = !STATE.isAutoUpdate;
+            const btn = document.getElementById('autoUpdateBtn');
+            const pauseBtn = document.getElementById('pauseBtn');
+            
+            if (STATE.isAutoUpdate) {
+                btn.classList.add('active');
+                pauseBtn.classList.remove('hidden');
+                
+                STATE.updateInterval = setInterval(async () => {
+                    await updatePriceData();
+                    if (new Date().getSeconds() === 0 && !signalMonitor.isMonitoring()) {
+                        const signal = generateSignal();
+                        if (signal) displaySignal(signal);
+                    }
+                }, CONFIG.UPDATE_INTERVAL);
+                
+                showAlert('Авто-режим включен', 'info');
+            } else {
+                btn.classList.remove('active');
+                pauseBtn.classList.add('hidden');
+                if (STATE.updateInterval) {
+                    clearInterval(STATE.updateInterval);
+                    STATE.updateInterval = null;
+                }
+                showAlert('Авто-режим выключен', 'info');
+            }
+        }
+        
+        function handlePause() {
+            STATE.isPaused = !STATE.isPaused;
+            const btn = document.getElementById('pauseBtn');
+            btn.textContent = STATE.isPaused ? '▶️ Продолжить' : '⏸️ Пауза';
+            showAlert(STATE.isPaused ? 'Приостановлено' : 'Возобновлено', 'info');
+        }
+        
+        function handleCopySignal() {
+            if (!STATE.currentSignal) {
+                showAlert('Нет сигнала для копирования', 'warning');
+                return;
+            }
+            navigator.clipboard.writeText(JSON.stringify(STATE.currentSignal, null, 2))
+                .then(() => showAlert('Сигнал скопирован!', 'info'))
+                .catch(() => showAlert('Ошибка копирования', 'error'));
+        }
+        
+        function handleShowHistory() {
+            const card = document.getElementById('historyCard');
+            const btn = document.getElementById('showHistoryBtn');
+            
+            if (card.classList.contains('hidden')) {
+                card.classList.remove('hidden');
+                btn.classList.add('active');
+                updateHistoryDisplay();
+            } else {
+                card.classList.add('hidden');
+                btn.classList.remove('active');
+            }
+        }
+        
+        function handleDemoMode() {
+            STATE.demoMode = !STATE.demoMode;
+            const btn = document.getElementById('demoModeBtn');
+            const modeIndicator = document.getElementById('modeIndicator');
+            
+            if (STATE.demoMode) {
+                btn.classList.add('active');
+                modeIndicator.textContent = '🎮 Демо режим';
+                showAlert('Демо режим включен - используются симулированные данные', 'info');
+                
+                // Генерируем начальные демо данные
+                STATE.priceData = [];
+                STATE.demoPrice = 1.17340; // Начинаем с реалистичной цены EUR/USD
+                for (let i = 0; i < 50; i++) {
+                    STATE.priceData.push(generateDemoPrice());
+                }
+                STATE.currentPrice = STATE.priceData[STATE.priceData.length - 1].close;
+                updateCurrentPricePanel();
+                updateChart();
+                updateIndicatorsDisplay();
+                updateConnectionStatus(true, '🎮 Демо режим активен');
+            } else {
+                btn.classList.remove('active');
+                modeIndicator.textContent = 'Реальный режим';
+                showAlert('Реальный режим включен - подключение к Capital.com', 'info');
+                STATE.priceData = [];
+                STATE.currentPrice = null;
+                updateConnectionStatus(false, 'Подключение...');
+                updatePriceData();
+            }
+        }
+        
+        /**
+         * Улучшен обработчик смены актива
+         */
+        function handleAssetChange(event) {
+            const selectedName = event.target.value;
+            STATE.currentAsset = CONFIG.ASSETS.find(a => a.name === selectedName);
+            STATE.priceData = [];
+            STATE.currentPrice = null;
+            showAlert(`Переключено на ${STATE.currentAsset.name}`, 'info');
+            updatePriceData();
+        }
+        
+        /**
+         * Улучшены функции масштабирования графика
+         */
+        function handleZoomIn() {
+            if (STATE.chart) {
+                const timeScale = STATE.chart.timeScale();
+                const range = timeScale.getVisibleLogicalRange();
+                if (range) {
+                    const center = (range.from + range.to) / 2;
+                    const newWidth = (range.to - range.from) * 0.8;
+                    timeScale.setVisibleLogicalRange({
+                        from: center - newWidth / 2,
+                        to: center + newWidth / 2
+                    });
+                }
+            }
+        }
+        
+        function handleZoomOut() {
+            if (STATE.chart) {
+                const timeScale = STATE.chart.timeScale();
+                const range = timeScale.getVisibleLogicalRange();
+                if (range) {
+                    const center = (range.from + range.to) / 2;
+                    const newWidth = (range.to - range.from) * 1.2;
+                    timeScale.setVisibleLogicalRange({
+                        from: center - newWidth / 2,
+                        to: center + newWidth / 2
+                    });
+                }
+            }
+        }
+        
+        function handleResetZoom() {
+            if (STATE.chart) {
+                STATE.chart.timeScale().fitContent();
+            }
+        }
+        
+        // ═══════════════════════════════════════════════════════════════════════════
+        // ИНИЦИАЛИЗАЦИЯ
+        // ═══════════════════════════════════════════════════════════════════════════
+        
+        async function init() {
+            // Заполнение селектора активов
+            const assetSelect = document.getElementById('assetSelect');
+            CONFIG.ASSETS.forEach(asset => {
+                const option = document.createElement('option');
+                option.value = asset.name;
+                option.textContent = asset.name;
+                assetSelect.appendChild(option);
+            });
+            
+            // Инициализация графика
+            initChart();
+            
+            // Привязка обработчиков
+            document.getElementById('getSignalBtn').addEventListener('click', handleGetSignal);
+            document.getElementById('autoUpdateBtn').addEventListener('click', handleAutoUpdate);
+            document.getElementById('pauseBtn').addEventListener('click', handlePause);
+            document.getElementById('copySignalBtn').addEventListener('click', handleCopySignal);
+            document.getElementById('showHistoryBtn').addEventListener('click', handleShowHistory);
+            document.getElementById('demoModeBtn').addEventListener('click', handleDemoMode);
+            document.getElementById('assetSelect').addEventListener('change', handleAssetChange);
+            
+            document.getElementById('zoomInBtn').addEventListener('click', handleZoomIn);
+            document.getElementById('zoomOutBtn').addEventListener('click', handleZoomOut);
+            document.getElementById('resetZoomBtn').addEventListener('click', handleResetZoom);
+            
+            // Обновление времени
+            setInterval(updateTimeDisplay, 1000);
+            updateTimeDisplay();
+            
+            console.log('[v0] ═══════════════════════════════════════════════════════');
+            console.log('[v0] Запуск приложения Генератор Торговых Сигналов');
+            console.log('[v0] ═══════════════════════════════════════════════════════');
+            
+            // Начальная загрузка данных
+            showAlert('Подключение к Capital.com API...', 'info');
+            updateConnectionStatus(false, 'Подключение...');
+            
+            const success = await updatePriceData();
+            
+            if (!success) {
+                console.log('[v0] Не удалось подключиться к Capital.com');
+                showAlert('Не удалось подключиться к Capital.com. Используйте Демо режим или проверьте учетные данные.', 'warning');
+                
+                // Автоматически включаем демо режим через 3 секунды
+                setTimeout(() => {
+                    if (!STATE.demoMode && STATE.priceData.length === 0) {
+                        console.log('[v0] Автоматическое включение демо режима...');
+                        showAlert('Автоматическое переключение на Демо режим для тестирования', 'info');
+                        handleDemoMode();
+                    }
+                }, 3000);
+            } else {
+                console.log('[v0] ✓ Успешное подключение к Capital.com');
+                showAlert('✓ Успешно подключено к Capital.com!', 'info');
+            }
+        }
+        
+        // Запуск
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', init);
+        } else {
+            init();
+        }
+    </script>
+</body>
+</html>
